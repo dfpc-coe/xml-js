@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 // Compile-time only: verifies the public type surface of the package.
 import type { Element, ElementCompact } from '../index.js'
 import * as convert from '../index.js'

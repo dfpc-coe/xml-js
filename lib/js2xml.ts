@@ -1,272 +1,329 @@
 import * as helper from './options-helper.js';
-import { isArray } from './array-helper.js';
-import type { Element, ElementCompact, InternalOptions, Options } from './types.js';
+import type { Callback } from './options-helper.js';
+import type { Element, ElementCompact, JS2XMLOptions } from './types.js';
 
-let currentElement: any;
-let currentElementName: any;
-
-function validateOptions(userOptions: Options.JS2XML | undefined): InternalOptions {
-    const options = helper.copyOptions(userOptions as InternalOptions);
-    helper.ensureFlagExists('ignoreDeclaration', options);
-    helper.ensureFlagExists('ignoreInstruction', options);
-    helper.ensureFlagExists('ignoreAttributes', options);
-    helper.ensureFlagExists('ignoreText', options);
-    helper.ensureFlagExists('ignoreComment', options);
-    helper.ensureFlagExists('ignoreCdata', options);
-    helper.ensureFlagExists('ignoreDoctype', options);
-    helper.ensureFlagExists('compact', options);
-    helper.ensureFlagExists('indentText', options);
-    helper.ensureFlagExists('indentCdata', options);
-    helper.ensureFlagExists('indentAttributes', options);
-    helper.ensureFlagExists('indentInstruction', options);
-    helper.ensureFlagExists('fullTagEmptyElement', options);
-    helper.ensureFlagExists('noQuotesForNativeAttributes', options);
-    helper.ensureSpacesExists(options);
-    if (typeof options.spaces === 'number') {
-        options.spaces = Array(options.spaces + 1).join(' ');
-    }
-    helper.ensureKeyExists('declaration', options);
-    helper.ensureKeyExists('instruction', options);
-    helper.ensureKeyExists('attributes', options);
-    helper.ensureKeyExists('text', options);
-    helper.ensureKeyExists('comment', options);
-    helper.ensureKeyExists('cdata', options);
-    helper.ensureKeyExists('doctype', options);
-    helper.ensureKeyExists('type', options);
-    helper.ensureKeyExists('name', options);
-    helper.ensureKeyExists('elements', options);
-    helper.checkFnExists('doctype', options);
-    helper.checkFnExists('instruction', options);
-    helper.checkFnExists('cdata', options);
-    helper.checkFnExists('comment', options);
-    helper.checkFnExists('text', options);
-    helper.checkFnExists('instructionName', options);
-    helper.checkFnExists('elementName', options);
-    helper.checkFnExists('attributeName', options);
-    helper.checkFnExists('attributeValue', options);
-    helper.checkFnExists('attributes', options);
-    helper.checkFnExists('fullTagEmptyElement', options);
-    return options;
+interface ResolvedOptions {
+    ignoreDeclaration: boolean;
+    ignoreInstruction: boolean;
+    ignoreAttributes: boolean;
+    ignoreText: boolean;
+    ignoreComment: boolean;
+    ignoreCdata: boolean;
+    ignoreDoctype: boolean;
+    compact: boolean;
+    indentText: boolean;
+    indentCdata: boolean;
+    indentAttributes: boolean;
+    indentInstruction: boolean;
+    fullTagEmptyElement: boolean;
+    noQuotesForNativeAttributes: boolean;
+    spaces: string;
+    declarationKey: string;
+    instructionKey: string;
+    attributesKey: string;
+    textKey: string;
+    commentKey: string;
+    cdataKey: string;
+    doctypeKey: string;
+    typeKey: string;
+    nameKey: string;
+    elementsKey: string;
+    parentKey: string;
+    doctypeFn: Callback | undefined;
+    instructionFn: Callback | undefined;
+    cdataFn: Callback | undefined;
+    commentFn: Callback | undefined;
+    textFn: Callback | undefined;
+    instructionNameFn: Callback | undefined;
+    elementNameFn: Callback | undefined;
+    attributeNameFn: Callback | undefined;
+    attributeValueFn: Callback | undefined;
+    attributesFn: Callback | undefined;
+    fullTagEmptyElementFn: Callback | undefined;
 }
 
-function writeIndentation(options: InternalOptions, depth: number, firstLine?: boolean): string {
-    return (!firstLine && options.spaces ? '\n' : '') + Array(depth + 1).join(options.spaces);
+let currentElement: unknown;
+let currentElementName: unknown;
+
+function validateOptions(userOptions: JS2XMLOptions | undefined): ResolvedOptions {
+    const user = helper.copyOptions(userOptions);
+    const compact = helper.flag(user.compact);
+    const spaces = helper.spaces(user.spaces);
+
+    return {
+        ignoreDeclaration: helper.flag(user.ignoreDeclaration),
+        ignoreInstruction: helper.flag(user.ignoreInstruction),
+        ignoreAttributes: helper.flag(user.ignoreAttributes),
+        ignoreText: helper.flag(user.ignoreText),
+        ignoreComment: helper.flag(user.ignoreComment),
+        ignoreCdata: helper.flag(user.ignoreCdata),
+        ignoreDoctype: helper.flag(user.ignoreDoctype),
+        compact,
+        indentText: helper.flag(user.indentText),
+        indentCdata: helper.flag(user.indentCdata),
+        indentAttributes: helper.flag(user.indentAttributes),
+        indentInstruction: helper.flag(user.indentInstruction),
+        fullTagEmptyElement: helper.flag(user.fullTagEmptyElement),
+        noQuotesForNativeAttributes: helper.flag(user.noQuotesForNativeAttributes),
+        spaces: typeof spaces === 'number' ? ' '.repeat(spaces) : spaces,
+        declarationKey: helper.keyName(user.declarationKey, 'declaration', compact),
+        instructionKey: helper.keyName(user.instructionKey, 'instruction', compact),
+        attributesKey: helper.keyName(user.attributesKey, 'attributes', compact),
+        textKey: helper.keyName(user.textKey, 'text', compact),
+        commentKey: helper.keyName(user.commentKey, 'comment', compact),
+        cdataKey: helper.keyName(user.cdataKey, 'cdata', compact),
+        doctypeKey: helper.keyName(user.doctypeKey, 'doctype', compact),
+        typeKey: helper.keyName(user.typeKey, 'type', compact),
+        nameKey: helper.keyName(user.nameKey, 'name', compact),
+        elementsKey: helper.keyName(user.elementsKey, 'elements', compact),
+        parentKey: helper.keyName(user.parentKey, 'parent', compact),
+        doctypeFn: helper.callback(user.doctypeFn),
+        instructionFn: helper.callback(user.instructionFn),
+        cdataFn: helper.callback(user.cdataFn),
+        commentFn: helper.callback(user.commentFn),
+        textFn: helper.callback(user.textFn),
+        instructionNameFn: helper.callback(user.instructionNameFn),
+        elementNameFn: helper.callback(user.elementNameFn),
+        attributeNameFn: helper.callback(user.attributeNameFn),
+        attributeValueFn: helper.callback(user.attributeValueFn),
+        attributesFn: helper.callback(user.attributesFn),
+        fullTagEmptyElementFn: helper.callback(user.fullTagEmptyElementFn)
+    };
 }
 
-function writeAttributes(attributes: any, options: InternalOptions, depth: number): string {
+function hasLength(value: unknown): boolean {
+    return (Array.isArray(value) || typeof value === 'string') && value.length > 0;
+}
+
+function preservesSpace(attributes: unknown): boolean {
+    return helper.isObject(attributes) && attributes['xml:space'] === 'preserve';
+}
+
+function writeIndentation(options: ResolvedOptions, depth: number, firstLine?: boolean): string {
+    return (!firstLine && options.spaces ? '\n' : '') + options.spaces.repeat(depth);
+}
+
+function writeAttributes(input: unknown, options: ResolvedOptions, depth: number): string {
     if (options.ignoreAttributes) {
         return '';
     }
-    if ('attributesFn' in options) {
-        attributes = options.attributesFn(attributes, currentElementName, currentElement);
+    const attributes = options.attributesFn ? options.attributesFn(input, currentElementName, currentElement) : input;
+    if (!helper.isObject(attributes)) {
+        return '';
     }
-    let key, attr, attrName, quote;
+    const indent = helper.truthy(options.spaces) && options.indentAttributes;
     const result: Array<string> = [];
-    for (key in attributes) {
-        if (Object.prototype.hasOwnProperty.call(attributes, key) && attributes[key] !== null && attributes[key] !== undefined) {
-            quote = options.noQuotesForNativeAttributes && typeof attributes[key] !== 'string' ? '' : '"';
-            attr = '' + attributes[key]; // ensure number and boolean are converted to String
-            attr = attr.replace(/&amp;/g, '&'); // desanitize to avoid double sanitization
-            attr = attr.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-            attrName = 'attributeNameFn' in options ? options.attributeNameFn(key, attr, currentElementName, currentElement) : key;
-            result.push((options.spaces && options.indentAttributes ? writeIndentation(options, depth + 1, false) : ' '));
-            result.push(attrName + '=' + quote + ('attributeValueFn' in options ? options.attributeValueFn(attr, key, currentElementName, currentElement) : attr) + quote);
+    for (const key of Object.keys(attributes)) {
+        const value = attributes[key];
+        if (value !== null && value !== undefined) {
+            const quote = options.noQuotesForNativeAttributes && typeof value !== 'string' ? '' : '"';
+            // Desanitize first to avoid double sanitization
+            const attr = helper.str(value)
+                .replaceAll('&amp;', '&')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+            const attrName = options.attributeNameFn ? helper.str(options.attributeNameFn(key, attr, currentElementName, currentElement)) : key;
+            const attrValue = options.attributeValueFn ? helper.str(options.attributeValueFn(attr, key, currentElementName, currentElement)) : attr;
+            result.push(
+                indent ? writeIndentation(options, depth + 1, false) : ' ',
+                `${attrName}=${quote}${attrValue}${quote}`
+            );
         }
     }
-    if (attributes && Object.keys(attributes).length && options.spaces && options.indentAttributes) {
+    if (indent && Object.keys(attributes).length > 0) {
         result.push(writeIndentation(options, depth, false));
     }
     return result.join('');
 }
 
-function writeDeclaration(declaration: any, options: InternalOptions, depth: number): string {
+function writeDeclaration(declaration: unknown, options: ResolvedOptions, depth: number): string {
     currentElement = declaration;
     currentElementName = 'xml';
-    return options.ignoreDeclaration ? '' : '<?' + 'xml' + writeAttributes(declaration[options.attributesKey], options, depth) + '?>';
+    if (options.ignoreDeclaration) {
+        return '';
+    }
+    const attributes = helper.isObject(declaration) ? declaration[options.attributesKey] : undefined;
+    return `<?xml${writeAttributes(attributes, options, depth)}?>`;
 }
 
-function writeInstruction(instruction: any, options: InternalOptions, depth: number): string {
+function writeInstruction(instruction: unknown, options: ResolvedOptions, depth: number): string {
     if (options.ignoreInstruction) {
         return '';
     }
-    let key: any;
-    for (key in instruction) {
-        if (Object.prototype.hasOwnProperty.call(instruction, key)) {
-            break;
-        }
-    }
-    const instructionName = 'instructionNameFn' in options ? options.instructionNameFn(key, instruction[key], currentElementName, currentElement) : key;
-    if (typeof instruction[key] === 'object') {
+    const key = helper.isObject(instruction) ? Object.keys(instruction)[0] : undefined;
+    const body = helper.isObject(instruction) && key !== undefined ? instruction[key] : undefined;
+    const instructionName = helper.str(options.instructionNameFn ? options.instructionNameFn(key, body, currentElementName, currentElement) : key);
+    if (helper.isObject(body)) {
         currentElement = instruction;
         currentElementName = instructionName;
-        return '<?' + instructionName + writeAttributes(instruction[key][options.attributesKey], options, depth) + '?>';
-    } else {
-        let instructionValue = instruction[key] ? instruction[key] : '';
-        if ('instructionFn' in options) instructionValue = options.instructionFn(instructionValue, key, currentElementName, currentElement);
-        return '<?' + instructionName + (instructionValue ? ' ' + instructionValue : '') + '?>';
+        return `<?${instructionName}${writeAttributes(body[options.attributesKey], options, depth)}?>`;
     }
+    let instructionValue: unknown = helper.truthy(body) ? body : '';
+    if (options.instructionFn) {
+        instructionValue = options.instructionFn(instructionValue, key, currentElementName, currentElement);
+    }
+    return `<?${instructionName}${helper.truthy(instructionValue) ? ` ${helper.str(instructionValue)}` : ''}?>`;
 }
 
-function writeComment(comment: any, options: InternalOptions): string {
-    return options.ignoreComment ? '' : '<!--' + ('commentFn' in options ? options.commentFn(comment, currentElementName, currentElement) : comment) + '-->';
+function writeComment(comment: unknown, options: ResolvedOptions): string {
+    if (options.ignoreComment) {
+        return '';
+    }
+    return `<!--${helper.str(options.commentFn ? options.commentFn(comment, currentElementName, currentElement) : comment)}-->`;
 }
 
-function writeCdata(cdata: any, options: InternalOptions): string {
-    return options.ignoreCdata ? '' : '<![CDATA[' + ('cdataFn' in options ? options.cdataFn(cdata, currentElementName, currentElement) : cdata.replace(']]>', ']]]]><![CDATA[>')) + ']]>';
+function writeCdata(cdata: unknown, options: ResolvedOptions): string {
+    if (options.ignoreCdata) {
+        return '';
+    }
+    if (options.cdataFn) {
+        return `<![CDATA[${helper.str(options.cdataFn(cdata, currentElementName, currentElement))}]]>`;
+    }
+    return `<![CDATA[${helper.str(cdata).replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
 }
 
-function writeDoctype(doctype: any, options: InternalOptions): string {
-    return options.ignoreDoctype ? '' : '<!DOCTYPE ' + ('doctypeFn' in options ? options.doctypeFn(doctype, currentElementName, currentElement) : doctype) + '>';
+function writeDoctype(doctype: unknown, options: ResolvedOptions): string {
+    if (options.ignoreDoctype) {
+        return '';
+    }
+    return `<!DOCTYPE ${helper.str(options.doctypeFn ? options.doctypeFn(doctype, currentElementName, currentElement) : doctype)}>`;
 }
 
-function writeText(text: any, options: InternalOptions): string {
+function writeText(input: unknown, options: ResolvedOptions): string {
     if (options.ignoreText) return '';
-    text = '' + text; // ensure Number and Boolean are converted to String
-    text = text.replace(/&amp;/g, '&'); // desanitize to avoid double sanitization
-    text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return 'textFn' in options ? options.textFn(text, currentElementName, currentElement) : text;
+    // Desanitize first to avoid double sanitization
+    const text = helper.str(input)
+        .replaceAll('&amp;', '&')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+    return options.textFn ? helper.str(options.textFn(text, currentElementName, currentElement)) : text;
 }
 
-function hasContent(element: any, options: InternalOptions): boolean {
-    let i;
-    if (element.elements && element.elements.length) {
-        for (i = 0; i < element.elements.length; ++i) {
-            switch (element.elements[i][options.typeKey]) {
-            case 'text':
-                if (options.indentText) {
-                    return true;
-                }
-                break; // skip to next key
-            case 'cdata':
-                if (options.indentCdata) {
-                    return true;
-                }
-                break; // skip to next key
-            case 'instruction':
-                if (options.indentInstruction) {
-                    return true;
-                }
-                break; // skip to next key
-            case 'doctype':
-            case 'comment':
-            case 'element':
-                return true;
-            default:
-                return true;
-            }
+function hasContent(element: Record<string, unknown>, options: ResolvedOptions): boolean {
+    const elements = element[options.elementsKey];
+    if (!Array.isArray(elements)) {
+        return false;
+    }
+    for (const child of elements) {
+        const type: unknown = helper.isObject(child) ? child[options.typeKey] : undefined;
+        if (type === 'text') {
+            if (options.indentText) return true;
+        } else if (type === 'cdata') {
+            if (options.indentCdata) return true;
+        } else if (type === 'instruction') {
+            if (options.indentInstruction) return true;
+        } else {
+            return true;
         }
     }
     return false;
 }
 
-function writeElement(element: any, options: InternalOptions, depth: number): string {
+function writeElement(element: Record<string, unknown>, options: ResolvedOptions, depth: number): string {
+    const name = element[options.nameKey];
     currentElement = element;
-    currentElementName = element.name;
+    currentElementName = name;
     const xml: Array<string> = [];
-    const elementName = 'elementNameFn' in options ? options.elementNameFn(element.name, element) : element.name;
-    xml.push('<' + elementName);
-    if (element[options.attributesKey]) {
-        xml.push(writeAttributes(element[options.attributesKey], options, depth));
+    const elementName = helper.str(options.elementNameFn ? options.elementNameFn(name, element) : name);
+    xml.push(`<${elementName}`);
+    const attributes = element[options.attributesKey];
+    if (helper.truthy(attributes)) {
+        xml.push(writeAttributes(attributes, options, depth));
     }
-    let withClosingTag = element[options.elementsKey] && element[options.elementsKey].length || element[options.attributesKey] && element[options.attributesKey]['xml:space'] === 'preserve';
+    const elements = element[options.elementsKey];
+    let withClosingTag = hasLength(elements) || preservesSpace(attributes);
     if (!withClosingTag) {
-        if ('fullTagEmptyElementFn' in options) {
-            withClosingTag = options.fullTagEmptyElementFn(element.name, element);
-        } else {
-            withClosingTag = options.fullTagEmptyElement;
-        }
+        withClosingTag = options.fullTagEmptyElementFn
+            ? helper.truthy(options.fullTagEmptyElementFn(name, element))
+            : options.fullTagEmptyElement;
     }
     if (withClosingTag) {
         xml.push('>');
-        if (element[options.elementsKey] && element[options.elementsKey].length) {
-            xml.push(writeElements(element[options.elementsKey], options, depth + 1));
+        if (Array.isArray(elements) && elements.length > 0) {
+            xml.push(writeElements(elements, options, depth + 1));
             currentElement = element;
-            currentElementName = element.name;
+            currentElementName = name;
         }
-        xml.push(options.spaces && hasContent(element, options) ? '\n' + Array(depth + 1).join(options.spaces) : '');
-        xml.push('</' + elementName + '>');
+        xml.push(
+            options.spaces && hasContent(element, options) ? `\n${options.spaces.repeat(depth)}` : '',
+            `</${elementName}>`
+        );
     } else {
         xml.push('/>');
     }
     return xml.join('');
 }
 
-function writeElements(elements: any, options: InternalOptions, depth: number, firstLine?: boolean): string {
-    return elements.reduce(function (xml: string, element: any) {
-        const indent = writeIndentation(options, depth, firstLine && !xml);
-        switch (element.type) {
-        case 'element': return xml + indent + writeElement(element, options, depth);
-        case 'comment': return xml + indent + writeComment(element[options.commentKey], options);
-        case 'doctype': return xml + indent + writeDoctype(element[options.doctypeKey], options);
-        case 'cdata': return xml + (options.indentCdata ? indent : '') + writeCdata(element[options.cdataKey], options);
-        case 'text': return xml + (options.indentText ? indent : '') + writeText(element[options.textKey], options);
-        case 'instruction': {
-            const instruction: any = {};
-            instruction[element[options.nameKey]] = element[options.attributesKey] ? element : element[options.instructionKey];
-            return xml + (options.indentInstruction ? indent : '') + writeInstruction(instruction, options, depth);
+function writeElements(elements: Array<unknown>, options: ResolvedOptions, depth: number, firstLine?: boolean): string {
+    let xml = '';
+    for (const element of elements) {
+        if (helper.isObject(element)) {
+            const indent = writeIndentation(options, depth, firstLine && !xml);
+            switch (element[options.typeKey]) {
+                case 'element': xml += indent + writeElement(element, options, depth); break;
+                case 'comment': xml += indent + writeComment(element[options.commentKey], options); break;
+                case 'doctype': xml += indent + writeDoctype(element[options.doctypeKey], options); break;
+                case 'cdata': xml += (options.indentCdata ? indent : '') + writeCdata(element[options.cdataKey], options); break;
+                case 'text': xml += (options.indentText ? indent : '') + writeText(element[options.textKey], options); break;
+                case 'instruction': {
+                    const instruction = {
+                        [helper.str(element[options.nameKey])]: helper.truthy(element[options.attributesKey]) ? element : element[options.instructionKey]
+                    };
+                    xml += (options.indentInstruction ? indent : '') + writeInstruction(instruction, options, depth);
+                    break;
+                }
+                default: break;
+            }
         }
-        }
-    }, '');
+    }
+    return xml;
 }
 
-function hasContentCompact(element: any, options: InternalOptions, anyContent?: boolean): boolean {
-    let key;
-    for (key in element) {
-        if (Object.prototype.hasOwnProperty.call(element, key)) {
-            switch (key) {
-            case options.parentKey:
-            case options.attributesKey:
-                break; // skip to next key
-            case options.textKey:
-                if (options.indentText || anyContent) {
-                    return true;
-                }
-                break; // skip to next key
-            case options.cdataKey:
-                if (options.indentCdata || anyContent) {
-                    return true;
-                }
-                break; // skip to next key
-            case options.instructionKey:
-                if (options.indentInstruction || anyContent) {
-                    return true;
-                }
-                break; // skip to next key
-            case options.doctypeKey:
-            case options.commentKey:
-                return true;
-            default:
-                return true;
-            }
+function hasContentCompact(element: unknown, options: ResolvedOptions, anyContent?: boolean): boolean {
+    if (!helper.isObject(element)) {
+        return false;
+    }
+    for (const key of Object.keys(element)) {
+        if (key === options.textKey) {
+            if (options.indentText || anyContent) return true;
+        } else if (key === options.cdataKey) {
+            if (options.indentCdata || anyContent) return true;
+        } else if (key === options.instructionKey) {
+            if (options.indentInstruction || anyContent) return true;
+        } else if (key !== options.parentKey && key !== options.attributesKey) {
+            return true;
         }
     }
     return false;
 }
 
-function writeElementCompact(element: any, name: any, options: InternalOptions, depth: number, indent?: boolean): string {
+function writeElementCompact(element: unknown, name: string, options: ResolvedOptions, depth: number, indent?: boolean): string {
     currentElement = element;
     currentElementName = name;
-    const elementName = 'elementNameFn' in options ? options.elementNameFn(name, element) : name;
-    if (typeof element === 'undefined' || element === null || element === '') {
-        return 'fullTagEmptyElementFn' in options && options.fullTagEmptyElementFn(name, element) || options.fullTagEmptyElement ? '<' + elementName + '></' + elementName + '>' : '<' + elementName + '/>';
+    const elementName = helper.str(options.elementNameFn ? options.elementNameFn(name, element) : name);
+    if (element === undefined || element === null || element === '') {
+        const fullTag = helper.truthy(options.fullTagEmptyElementFn?.(name, element)) || options.fullTagEmptyElement;
+        return fullTag ? `<${elementName}></${elementName}>` : `<${elementName}/>`;
     }
     const xml: Array<string> = [];
     if (name) {
-        xml.push('<' + elementName);
-        if (typeof element !== 'object') {
-            xml.push('>' + writeText(element, options) + '</' + elementName + '>');
+        xml.push(`<${elementName}`);
+        if (!helper.isObject(element)) {
+            xml.push(`>${writeText(element, options)}</${elementName}>`);
             return xml.join('');
         }
-        if (element[options.attributesKey]) {
-            xml.push(writeAttributes(element[options.attributesKey], options, depth));
+        const attributes = element[options.attributesKey];
+        if (helper.truthy(attributes)) {
+            xml.push(writeAttributes(attributes, options, depth));
         }
-        let withClosingTag = hasContentCompact(element, options, true) || element[options.attributesKey] && element[options.attributesKey]['xml:space'] === 'preserve';
+        let withClosingTag = hasContentCompact(element, options, true) || preservesSpace(attributes);
         if (!withClosingTag) {
-            if ('fullTagEmptyElementFn' in options) {
-                withClosingTag = options.fullTagEmptyElementFn(name, element);
-            } else {
-                withClosingTag = options.fullTagEmptyElement;
-            }
+            withClosingTag = options.fullTagEmptyElementFn
+                ? helper.truthy(options.fullTagEmptyElementFn(name, element))
+                : options.fullTagEmptyElement;
         }
         if (withClosingTag) {
             xml.push('>');
@@ -279,49 +336,73 @@ function writeElementCompact(element: any, name: any, options: InternalOptions, 
     currentElement = element;
     currentElementName = name;
     if (name) {
-        xml.push((indent ? writeIndentation(options, depth, false) : '') + '</' + elementName + '>');
+        xml.push(`${indent ? writeIndentation(options, depth, false) : ''}</${elementName}>`);
     }
     return xml.join('');
 }
 
-function writeElementsCompact(element: any, options: InternalOptions, depth: number, firstLine?: boolean): string {
-    let i, key, nodes;
+function writeNodeCompact(node: unknown, key: string, options: ResolvedOptions, depth: number, firstLine: boolean | undefined): string {
+    switch (key) {
+        case options.declarationKey:
+            return writeDeclaration(node, options, depth);
+        case options.instructionKey:
+            return (options.indentInstruction ? writeIndentation(options, depth, firstLine) : '') + writeInstruction(node, options, depth);
+        case options.attributesKey:
+        case options.parentKey:
+            return '';
+        case options.textKey:
+            return (options.indentText ? writeIndentation(options, depth, firstLine) : '') + writeText(node, options);
+        case options.cdataKey:
+            return (options.indentCdata ? writeIndentation(options, depth, firstLine) : '') + writeCdata(node, options);
+        case options.doctypeKey:
+            return writeIndentation(options, depth, firstLine) + writeDoctype(node, options);
+        case options.commentKey:
+            return writeIndentation(options, depth, firstLine) + writeComment(node, options);
+        default:
+            return writeIndentation(options, depth, firstLine) + writeElementCompact(node, key, options, depth, hasContentCompact(node, options));
+    }
+}
+
+function writeElementsCompact(element: unknown, options: ResolvedOptions, depth: number, isFirstLine?: boolean): string {
+    if (!helper.isObject(element)) {
+        return '';
+    }
+    let firstLine = isFirstLine;
     const xml: Array<string> = [];
-    for (key in element) {
-        if (Object.prototype.hasOwnProperty.call(element, key)) {
-            nodes = isArray(element[key]) ? element[key] : [element[key]];
-            for (i = 0; i < nodes.length; ++i) {
-                switch (key) {
-                case options.declarationKey: xml.push(writeDeclaration(nodes[i], options, depth)); break;
-                case options.instructionKey: xml.push((options.indentInstruction ? writeIndentation(options, depth, firstLine) : '') + writeInstruction(nodes[i], options, depth)); break;
-                case options.attributesKey: case options.parentKey: break; // skip
-                case options.textKey: xml.push((options.indentText ? writeIndentation(options, depth, firstLine) : '') + writeText(nodes[i], options)); break;
-                case options.cdataKey: xml.push((options.indentCdata ? writeIndentation(options, depth, firstLine) : '') + writeCdata(nodes[i], options)); break;
-                case options.doctypeKey: xml.push(writeIndentation(options, depth, firstLine) + writeDoctype(nodes[i], options)); break;
-                case options.commentKey: xml.push(writeIndentation(options, depth, firstLine) + writeComment(nodes[i], options)); break;
-                default: xml.push(writeIndentation(options, depth, firstLine) + writeElementCompact(nodes[i], key, options, depth, hasContentCompact(nodes[i], options)));
-                }
-                firstLine = firstLine && !xml.length;
+    for (const key of Object.keys(element)) {
+        const value = element[key];
+        const nodes: Array<unknown> = Array.isArray(value) ? value : [value];
+        for (const node of nodes) {
+            if (key !== options.attributesKey && key !== options.parentKey) {
+                xml.push(writeNodeCompact(node, key, options, depth, firstLine));
+            }
+            firstLine = firstLine && xml.length === 0;
+        }
+    }
+    return xml.join('');
+}
+
+export default function js2xml(js: Element | ElementCompact, userOptions?: JS2XMLOptions): string {
+    const previous = { currentElement, currentElementName };
+    const options = validateOptions(userOptions);
+    const root: unknown = js;
+    const xml: Array<string> = [];
+    try {
+        currentElement = root;
+        currentElementName = '_root_';
+        if (options.compact) {
+            xml.push(writeElementsCompact(root, options, 0, true));
+        } else if (helper.isObject(root)) {
+            if (helper.truthy(root[options.declarationKey])) {
+                xml.push(writeDeclaration(root[options.declarationKey], options, 0));
+            }
+            const elements = root[options.elementsKey];
+            if (Array.isArray(elements) && elements.length > 0) {
+                xml.push(writeElements(elements, options, 0, xml.length === 0));
             }
         }
-    }
-    return xml.join('');
-}
-
-export default function js2xml(js: Element | ElementCompact, userOptions?: Options.JS2XML): string {
-    const options = validateOptions(userOptions);
-    const xml: Array<string> = [];
-    currentElement = js;
-    currentElementName = '_root_';
-    if (options.compact) {
-        xml.push(writeElementsCompact(js, options, 0, true));
-    } else {
-        if ((js as any)[options.declarationKey]) {
-            xml.push(writeDeclaration((js as any)[options.declarationKey], options, 0));
-        }
-        if ((js as any)[options.elementsKey] && (js as any)[options.elementsKey].length) {
-            xml.push(writeElements((js as any)[options.elementsKey], options, 0, !xml.length));
-        }
+    } finally {
+        ({ currentElement, currentElementName } = previous);
     }
     return xml.join('');
 }

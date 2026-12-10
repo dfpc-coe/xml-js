@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import { expect } from './expect.js';
 import * as convert from '../index.js';
 import testItems from './test-items.js';
@@ -419,10 +420,9 @@ describe('Testing xml2js.js:', function () {
       it('Parse false', function () {
         expect(convert.xml2js('<a>false</a>', options)).toEqual({"elements":[{"type":"element","name":"a","elements":[{"type":"text","text":false}]}]});
       });
-      convert.xml2js('<a>x', {});
-      /*it('Parse improper XML', function () {
-        expect(convert.xml2js('<a>x', {})).toEqual({"elements":[{"type":"element","name":"a","elements":[{"type":"text","text":"x"}]}]});
-      });*/
+      it('Parse improper XML', function () {
+        assert.throws(function () { convert.xml2js('<a>x', {}); }, /Unclosed root tag/);
+      });
 
     });
 

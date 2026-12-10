@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import { expect } from './expect.js';
 import * as convert from '../index.js';
 
-const xdescribe = describe.skip;
 
 describe('Testing xml2js.js:', function () {
 
@@ -239,7 +238,7 @@ describe('Testing xml2js.js:', function () {
 
     });
 
-    xdescribe('case by \'ultimate-tester\'', function () {
+    void describe.skip('case by \'ultimate-tester\'', function () {
       // see https://github.com/nashwaan/xml-js/issues/41
       const xml1 =
         '<d:multistatus xmlns="DAV:">\n' +

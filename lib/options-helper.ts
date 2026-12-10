@@ -1,43 +1,39 @@
-import { isArray } from './array-helper.js';
-import type { InternalOptions } from './types.js';
+export type Dict = Record<string, unknown>;
 
-export function copyOptions(options: InternalOptions | undefined): InternalOptions {
-    let key;
-    const copy: InternalOptions = {};
-    if (options) {
-        for (key in options) {
-            if (Object.prototype.hasOwnProperty.call(options, key)) {
-                copy[key] = options[key];
-            }
-        }
-    }
-    return copy;
+export type Callback = (...args: Array<unknown>) => unknown;
+
+export function isObject(value: unknown): value is Dict {
+    return typeof value === 'object' && value !== null;
 }
 
-export function ensureFlagExists(item: string, options: InternalOptions): void {
-    if (!(item in options) || typeof options[item] !== 'boolean') {
-        options[item] = false;
-    }
+export const truthy: (value: unknown) => boolean = Boolean;
+
+export function copyOptions(options?: object): Dict {
+    return { ...options };
 }
 
-export function ensureSpacesExists(options: InternalOptions): void {
-    if (!('spaces' in options) || (typeof options.spaces !== 'number' && typeof options.spaces !== 'string')) {
-        options.spaces = 0;
-    }
+export function flag(value: unknown): boolean {
+    return typeof value === 'boolean' ? value : false;
 }
 
-export function ensureAlwaysArrayExists(options: InternalOptions): void {
-    if (!('alwaysArray' in options) || (typeof options.alwaysArray !== 'boolean' && !isArray(options.alwaysArray))) {
-        options.alwaysArray = false;
-    }
+export function spaces(value: unknown): number | string {
+    return typeof value === 'number' || typeof value === 'string' ? value : 0;
 }
 
-export function ensureKeyExists(key: string, options: InternalOptions): void {
-    if (!(key + 'Key' in options) || typeof options[key + 'Key'] !== 'string') {
-        options[key + 'Key'] = options.compact ? '_' + key : key;
-    }
+export function alwaysArray(value: unknown): boolean | Array<unknown> {
+    return typeof value === 'boolean' || Array.isArray(value) ? value : false;
 }
 
-export function checkFnExists(key: string, options: InternalOptions): boolean {
-    return key + 'Fn' in options;
+export function keyName(value: unknown, key: string, compact: boolean): string {
+    if (typeof value === 'string') return value;
+    return compact ? `_${key}` : key;
+}
+
+export function callback(value: unknown): Callback | undefined {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return typeof value === 'function' ? value as Callback : undefined;
+}
+
+export function str(value: unknown): string {
+    return typeof value === 'string' ? value : String(value);
 }

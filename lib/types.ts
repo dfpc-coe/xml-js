@@ -4,11 +4,12 @@ export interface Attributes {
 
 export interface DeclarationAttributes {
     version?: string | number
-    encoding?: 'utf-8' | string
+    encoding?: string
     standalone?: 'yes' | 'no'
 }
 
 export interface ElementCompact {
+    // oxlint-disable-next-line typescript/no-explicit-any
     [key: string]: any
     _declaration?: {
         _attributes?: DeclarationAttributes
@@ -38,120 +39,111 @@ export interface Element {
     elements?: Array<Element>
 }
 
-// eslint-disable-next-line @typescript-eslint/no-namespace
-export namespace Options {
-    export interface XML2JSON extends XML2JS {
-        spaces?: number | string
-    }
-
-    export interface XML2JS extends ChangingKeyNames, IgnoreOptions {
-        compact?: boolean
-        trim?: boolean
-        sanitize?: boolean
-        nativeType?: boolean
-        addParent?: boolean
-        alwaysArray?: boolean | Array<string>
-        alwaysChildren?: boolean
-        instructionHasAttributes?: boolean
-        captureSpacesBetweenElements?: boolean
-        doctypeFn?: (value: string, parentElement: object) => void;
-        instructionFn?: (
-            instructionValue: string,
-            instructionName: string,
-            parentElement: string
-        ) => void;
-        cdataFn?: (value: string, parentElement: object) => void;
-        commentFn?: (value: string, parentElement: object) => void;
-        textFn?: (value: string, parentElement: object) => void;
-        instructionNameFn?: (
-            instructionName: string,
-            instructionValue: string,
-            parentElement: string
-        ) => void;
-        elementNameFn?: (value: string, parentElement: object) => void;
-        attributeNameFn?: (
-            attributeName: string,
-            attributeValue: string,
-            parentElement: string
-        ) => void;
-        attributeValueFn?: (
-            attributeValue: string,
-            attributeName: string,
-            parentElement: string
-        ) => void;
-        attributesFn?: (value: string, parentElement: string) => void;
-    }
-
-    export interface JS2XML extends ChangingKeyNames, IgnoreOptions {
-        spaces?: number | string
-        compact?: boolean
-        indentText?: boolean
-        indentCdata?: boolean
-        indentAttributes?: boolean
-        indentInstruction?: boolean
-        fullTagEmptyElement?: boolean
-        noQuotesForNativeAttributes?: boolean
-        doctypeFn?: (value: string, currentElementName: string, currentElementObj: object) => void;
-        instructionFn?: (
-            instructionValue: string,
-            instructionName: string,
-            currentElementName: string,
-            currentElementObj: object
-        ) => void;
-        cdataFn?: (value: string, currentElementName: string, currentElementObj: object) => void;
-        commentFn?: (value: string, currentElementName: string, currentElementObj: object) => void;
-        textFn?: (value: string, currentElementName: string, currentElementObj: object) => void;
-        instructionNameFn?: (
-            instructionName: string,
-            instructionValue: string,
-            currentElementName: string,
-            currentElementObj: object
-        ) => void;
-        elementNameFn?: (value: string, currentElementName: string, currentElementObj: object) => void;
-        attributeNameFn?: (
-            attributeName: string,
-            attributeValue: string,
-            currentElementName: string,
-            currentElementObj: object
-        ) => void;
-        attributeValueFn?: (
-            attributeValue: string,
-            attributeName: string,
-            currentElementName: string,
-            currentElementObj: object
-        ) => void;
-        attributesFn?: (value: string, currentElementName: string, currentElementObj: object) => void;
-        fullTagEmptyElementFn?: (currentElementName: string, currentElementObj: object) => void;
-    }
-
-    export interface IgnoreOptions {
-        ignoreDeclaration?: boolean
-        ignoreInstruction?: boolean
-        ignoreAttributes?: boolean
-        ignoreComment?: boolean
-        ignoreCdata?: boolean
-        ignoreDoctype?: boolean
-        ignoreText?: boolean
-    }
-
-    export interface ChangingKeyNames {
-        declarationKey?: string
-        instructionKey?: string
-        attributesKey?: string
-        textKey?: string
-        cdataKey?: string
-        doctypeKey?: string
-        commentKey?: string
-        parentKey?: string
-        typeKey?: string
-        nameKey?: string
-        elementsKey?: string
-    }
+export interface IgnoreOptions {
+    ignoreDeclaration?: boolean
+    ignoreInstruction?: boolean
+    ignoreAttributes?: boolean
+    ignoreComment?: boolean
+    ignoreCdata?: boolean
+    ignoreDoctype?: boolean
+    ignoreText?: boolean
 }
 
-/**
- * Internal representation of a fully-resolved options object where every key
- * has been normalised by the option helpers. Access is intentionally dynamic
- * (e.g. `options[type + 'Key']`) so a permissive index signature is used.
- */
-export type InternalOptions = Record<string, any>;
+export interface ChangingKeyNames {
+    declarationKey?: string
+    instructionKey?: string
+    attributesKey?: string
+    textKey?: string
+    cdataKey?: string
+    doctypeKey?: string
+    commentKey?: string
+    parentKey?: string
+    typeKey?: string
+    nameKey?: string
+    elementsKey?: string
+}
+
+export interface XML2JSOptions extends ChangingKeyNames, IgnoreOptions {
+    compact?: boolean
+    trim?: boolean
+    sanitize?: boolean
+    nativeType?: boolean
+    nativeTypeAttributes?: boolean
+    addParent?: boolean
+    alwaysArray?: boolean | Array<string>
+    alwaysChildren?: boolean
+    instructionHasAttributes?: boolean
+    captureSpacesBetweenElements?: boolean
+    doctypeFn?: (value: string, parentElement: object) => string;
+    instructionFn?: (
+        instructionValue: string,
+        instructionName: string,
+        parentElement: object
+    ) => string;
+    cdataFn?: (value: string, parentElement: object) => string;
+    commentFn?: (value: string, parentElement: object) => string;
+    textFn?: (value: string, parentElement: object) => string | number | boolean;
+    instructionNameFn?: (
+        instructionName: string,
+        instructionValue: string,
+        parentElement: object
+    ) => string;
+    elementNameFn?: (value: string, parentElement: object) => string;
+    attributeNameFn?: (
+        attributeName: string,
+        attributeValue: string,
+        parentElement: object
+    ) => string;
+    attributeValueFn?: (
+        attributeValue: string,
+        attributeName: string,
+        parentElement: object
+    ) => string | number | boolean;
+    attributesFn?: (value: Attributes, parentElement: object) => Attributes;
+}
+
+export interface XML2JSONOptions extends XML2JSOptions {
+    spaces?: number | string
+}
+
+export interface JS2XMLOptions extends ChangingKeyNames, IgnoreOptions {
+    spaces?: number | string
+    compact?: boolean
+    indentText?: boolean
+    indentCdata?: boolean
+    indentAttributes?: boolean
+    indentInstruction?: boolean
+    fullTagEmptyElement?: boolean
+    noQuotesForNativeAttributes?: boolean
+    doctypeFn?: (value: string, currentElementName: string, currentElementObj: object) => string;
+    instructionFn?: (
+        instructionValue: string,
+        instructionName: string,
+        currentElementName: string,
+        currentElementObj: object
+    ) => string;
+    cdataFn?: (value: string, currentElementName: string, currentElementObj: object) => string;
+    commentFn?: (value: string, currentElementName: string, currentElementObj: object) => string;
+    textFn?: (value: string, currentElementName: string, currentElementObj: object) => string;
+    instructionNameFn?: (
+        instructionName: string,
+        instructionValue: string,
+        currentElementName: string,
+        currentElementObj: object
+    ) => string;
+    elementNameFn?: (value: string, currentElementObj: object) => string;
+    attributeNameFn?: (
+        attributeName: string,
+        attributeValue: string,
+        currentElementName: string,
+        currentElementObj: object
+    ) => string;
+    attributeValueFn?: (
+        attributeValue: string,
+        attributeName: string,
+        currentElementName: string,
+        currentElementObj: object
+    ) => string;
+    attributesFn?: (value: Attributes, currentElementName: string, currentElementObj: object) => Attributes;
+    fullTagEmptyElementFn?: (currentElementName: string, currentElementObj: object) => boolean;
+}

@@ -1,23 +1,14 @@
 import * as helper from './options-helper.js';
 import xml2js from './xml2js.js';
-import type { InternalOptions, Options } from './types.js';
+import type { XML2JSONOptions } from './types.js';
 
-function validateOptions(userOptions: Options.XML2JSON | undefined): InternalOptions {
-    const options = helper.copyOptions(userOptions as InternalOptions);
-    helper.ensureSpacesExists(options);
-    return options;
-}
-
-export default function xml2json(xml: string, userOptions?: Options.XML2JSON): string {
-    const options = validateOptions(userOptions);
-    const js = xml2js(xml, options as Options.XML2JS);
-    const parentKey = 'compact' in options && options.compact ? '_parent' : 'parent';
-    // parentKey = ptions.compact ? '_parent' : 'parent'; // consider this
-    let json;
-    if ('addParent' in options && options.addParent) {
-        json = JSON.stringify(js, function (k, v) { return k === parentKey ? '_' : v; }, options.spaces);
-    } else {
-        json = JSON.stringify(js, null, options.spaces);
-    }
-    return json.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+export default function xml2json(xml: string, userOptions?: XML2JSONOptions): string {
+    const options = helper.copyOptions(userOptions);
+    const spaces = helper.spaces(options.spaces);
+    const js = xml2js(xml, options);
+    const parentKey = helper.truthy(options.compact) ? '_parent' : 'parent';
+    const json = helper.truthy(options.addParent)
+        ? JSON.stringify(js, (k, v: unknown) => k === parentKey ? '_' : v, spaces)
+        : JSON.stringify(js, null, spaces);
+    return json.replaceAll(' ', String.raw` `).replaceAll(' ', String.raw` `);
 }

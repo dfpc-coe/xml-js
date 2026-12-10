@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
-import { readFileSync } from 'node:fs';
 import * as helper from './cli-helper.js';
 import xml2json from '../lib/xml2json.js';
 import json2xml from '../lib/json2xml.js';
+import type { ArgSpec } from './cli-helper.js';
 
-const project = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const project: unknown = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const version = typeof project === 'object' && project !== null && 'version' in project ? String(project.version) : '';
 
-let output = '';
 let stream = '';
-const requiredArgs = [
+const requiredArgs: Array<ArgSpec> = [
     { arg: 'src', type: 'file', option: 'src', desc: 'Input file that need to be converted.' }
 ];
-const optionalArgs = [
+const optionalArgs: Array<ArgSpec> = [
     { arg: 'help', alias: 'h', type: 'flag', option: 'help', desc: 'Display this help content.' },
     { arg: 'version', alias: 'v', type: 'flag', option: 'version', desc: 'Display version number of this module.' },
     { arg: 'out', type: 'file', option: 'out', desc: 'Output file where the converted result should be written.' },
@@ -47,33 +47,36 @@ const optionalArgs = [
 ];
 
 process.stdin.setEncoding('utf8');
-process.stdin.on('readable', function () {
-    const chunk = process.stdin.read();
-    if (chunk !== null) {
+process.stdin.on('readable', () => {
+    const chunk: unknown = process.stdin.read();
+    if (typeof chunk === 'string') {
         stream += chunk;
     }
 });
-process.stdin.on('end', function () {
-    process.stdout.write(xml2json(stream, {}) + '\n');
+process.stdin.on('end', () => {
+    process.stdout.write(`${xml2json(stream, {})}\n`);
 });
 
 const options = helper.mapCommandLineArgs(requiredArgs, optionalArgs);
+const { src, out } = options;
 
-if (options.version) {
-    console.log(project.version);
+if (options.version === true) {
+    console.log(version);
     process.exit(0);
-} else if (options.help || process.argv.length <= 2 + requiredArgs.length - 1) {
+} else if (options.help === true || process.argv.length <= 2 + requiredArgs.length - 1) {
     console.log(helper.getCommandLineHelp('xml-js', requiredArgs, optionalArgs));
     process.exit(process.argv.length <= 2 ? 1 : 0);
-} else if ('src' in options) {
-    if (fs.statSync(options.src).isFile()) {
-        if (options.src.split('.').pop() === 'xml') {
-            output = xml2json(fs.readFileSync(options.src, 'utf8'), options);
-        } else if (options.src.split('.').pop() === 'json') {
-            output = json2xml(fs.readFileSync(options.src, 'utf8'), options);
+} else if (typeof src === 'string') {
+    if (fs.statSync(src).isFile()) {
+        let output = '';
+        const extension = src.split('.').pop();
+        if (extension === 'xml') {
+            output = xml2json(fs.readFileSync(src, 'utf8'), options);
+        } else if (extension === 'json') {
+            output = json2xml(fs.readFileSync(src, 'utf8'), options);
         }
-        if (options.out) {
-            fs.writeFileSync(options.out, output, 'utf8');
+        if (typeof out === 'string') {
+            fs.writeFileSync(out, output, 'utf8');
         } else {
             console.log(output);
         }
