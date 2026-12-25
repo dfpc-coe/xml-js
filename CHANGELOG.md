@@ -10,6 +10,14 @@
 
 ### Pending
 
+### v3.1.0
+
+- :arrow_up: Update `sax` to v2, around 3x faster parsing. Input is first rewritten so that sax 2 returns what sax 1 returned: tabs, newlines & carriage returns in attribute values, and carriage returns in text, comments, CDATA sections, instructions & doctypes, are kept as written. Duplicate attributes, more than one root element, an empty document, an XML declaration after leading white space or with an unusual encoding name, and a CDATA section outside the root element are still accepted
+- :bug: `js2xml()` writes a tab, newline or carriage return in an attribute value, and a carriage return in text, as a character reference. Written literally, an XML parser reads them back as a space or a newline
+- :white_check_mark: `test/sax-compat.test.ts` parses CoT events, edge cases & 20,000 mutated events with this build and with the last sax 1 release (`xml-js-baseline`) and fails on any difference. `npm run bench` compares their speed
+- :rocket: `js2xml()` with `{ compact: true }` as its only option serializes through a dedicated path, around 3x faster with identical output
+- :arrow_up: Build & document with TypeScript 7 alone, replacing `typedoc` with `typedoc-ts7`
+
 ### v3.0.0
 
 - :rocket: Replace ESLint with strict type-aware `oxlint` and build with TypeScript 7

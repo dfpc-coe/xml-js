@@ -1,4 +1,6 @@
-import sax from 'sax';
+import { parser as saxParser } from 'sax';
+import type { SAXParser, Tag } from 'sax';
+import { guardWhitespace, isTolerated } from './compat.js';
 import * as helper from './options-helper.js';
 import type { Callback, Dict } from './options-helper.js';
 import type { Element, ElementCompact, XML2JSOptions } from './types.js';
@@ -50,6 +52,8 @@ let options: ResolvedOptions;
 let currentElement: Dict;
 let parents: Array<Dict> = [];
 let failure: Error | undefined;
+let active: SAXParser | undefined;
+let placeholder: string | undefined;
 
 function validateOptions(userOptions: XML2JSOptions | undefined): ResolvedOptions {
     const user = helper.copyOptions(userOptions);
@@ -227,7 +231,8 @@ function manipulateAttributes(input: unknown): unknown {
     return options.attributeNameFn ? renamed : attributes;
 }
 
-function onInstruction(instruction: { name: string; body: string }): void {
+function onInstruction(raw: { name: string; body: string }): void {
+    const instruction = { name: raw.name, body: restore(raw.body) };
     let attributes: unknown = {};
     if (instruction.body && (instruction.name.toLowerCase() === 'xml' || options.instructionHasAttributes)) {
         const parsed: Dict = {};
@@ -264,7 +269,7 @@ function onInstruction(instruction: { name: string; body: string }): void {
     }
 }
 
-function onStartElement(tag: sax.Tag | sax.QualifiedTag): void {
+function onStartElement(tag: Pick<Tag, 'name' | 'attributes'>): void {
     const attributes = manipulateAttributes(tag.attributes);
     const name = options.elementNameFn ? helper.str(options.elementNameFn(tag.name, currentElement)) : tag.name;
     const hasAttributes = !options.ignoreAttributes && helper.isObject(attributes) && Object.keys(attributes).length > 0;
@@ -332,7 +337,8 @@ function onComment(comment: string): void {
     if (options.ignoreComment) {
         return;
     }
-    addField('comment', options.trim ? comment.trim() : comment);
+    const restored = restore(comment);
+    addField('comment', options.trim ? restored.trim() : restored);
 }
 
 function onEndElement(): void {
@@ -346,18 +352,28 @@ function onCdata(cdata: string): void {
     if (options.ignoreCdata) {
         return;
     }
-    addField('cdata', options.trim ? cdata.trim() : cdata);
+    const restored = restore(cdata);
+    addField('cdata', options.trim ? restored.trim() : restored);
 }
 
 function onDoctype(input: string): void {
     if (options.ignoreDoctype) {
         return;
     }
-    const doctype = input.replace(/^ /, '');
+    const doctype = restore(input).replace(/^ /, '');
     addField('doctype', options.trim ? doctype.trim() : doctype);
 }
 
+function restore(input: string): string {
+    return placeholder === undefined ? input : input.replaceAll(placeholder, '\r');
+}
+
 function onError(error: Error): void {
+    if (isTolerated(error)) {
+        if (active) active.error = null;
+        return;
+    }
+
     failure ??= error;
 }
 
@@ -366,18 +382,19 @@ function closeError(): Error | undefined {
 }
 
 export default function xml2js(xml: string, userOptions?: XML2JSOptions): Element | ElementCompact {
-    const previous = { options, currentElement, parents, failure };
+    const previous = { options, currentElement, parents, failure, active, placeholder };
     const result: Dict = {};
 
     try {
-        const parser = sax.parser(true, {});
+        const parser = saxParser(true, {});
+        const guarded = guardWhitespace(xml);
+        active = parser;
+        placeholder = guarded.placeholder;
         currentElement = result;
         parents = [];
         failure = undefined;
         options = validateOptions(userOptions);
 
-        const opt: sax.SAXOptions & { strictEntities: boolean } = { strictEntities: true };
-        parser.opt = opt;
         parser.onopentag = onStartElement;
         parser.ontext = onText;
         parser.oncomment = onComment;
@@ -387,7 +404,7 @@ export default function xml2js(xml: string, userOptions?: XML2JSOptions): Elemen
         parser.ondoctype = onDoctype;
         parser.onprocessinginstruction = onInstruction;
 
-        parser.write(xml).close();
+        parser.write(guarded.xml).close();
 
         // sax reports errors raised while closing (unclosed tags) without throwing
         const error = closeError();
@@ -402,7 +419,7 @@ export default function xml2js(xml: string, userOptions?: XML2JSOptions): Elemen
             delete result.text;
         }
     } finally {
-        ({ options, currentElement, parents, failure } = previous);
+        ({ options, currentElement, parents, failure, active, placeholder } = previous);
     }
 
     return result;

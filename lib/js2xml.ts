@@ -103,7 +103,24 @@ function writeIndentation(options: ResolvedOptions, depth: number, firstLine?: b
     return (!firstLine && options.spaces ? '\n' : '') + options.spaces.repeat(depth);
 }
 
-function writeAttributes(input: unknown, options: ResolvedOptions, depth: number): string {
+const WHITESPACE = /[\t\n\r]/;
+const ATTRIBUTE_SPECIAL = /[&<>"\t\n\r]/;
+const TEXT_SPECIAL = /[&<>\r]/;
+const WHITESPACE_ALL = /[\t\n\r]/g;
+const WHITESPACE_REFERENCES: Record<string, string> = { '\t': '&#9;', '\n': '&#10;', '\r': '&#13;' };
+
+// A parser reads a literal tab or line break in an attribute value as a space
+function attributeWhitespace(value: string): string {
+    if (!WHITESPACE.test(value)) return value;
+    return value.replaceAll(WHITESPACE_ALL, (char) => WHITESPACE_REFERENCES[char]);
+}
+
+// A parser reads a literal carriage return as a newline
+function textWhitespace(value: string): string {
+    return value.includes('\r') ? value.replaceAll('\r', '&#13;') : value;
+}
+
+function writeAttributes(input: unknown, options: ResolvedOptions, depth: number, references = true): string {
     if (options.ignoreAttributes) {
         return '';
     }
@@ -117,13 +134,17 @@ function writeAttributes(input: unknown, options: ResolvedOptions, depth: number
         const value = attributes[key];
         if (value !== null && value !== undefined) {
             const quote = options.noQuotesForNativeAttributes && typeof value !== 'string' ? '' : '"';
-            // Desanitize first to avoid double sanitization
-            const attr = helper.str(value)
-                .replaceAll('&amp;', '&')
-                .replaceAll('&', '&amp;')
-                .replaceAll('<', '&lt;')
-                .replaceAll('>', '&gt;')
-                .replaceAll('"', '&quot;');
+            let attr = helper.str(value);
+            if (ATTRIBUTE_SPECIAL.test(attr)) {
+                // Desanitize first to avoid double sanitization
+                attr = attr
+                    .replaceAll('&amp;', '&')
+                    .replaceAll('&', '&amp;')
+                    .replaceAll('<', '&lt;')
+                    .replaceAll('>', '&gt;')
+                    .replaceAll('"', '&quot;');
+                if (references) attr = attributeWhitespace(attr);
+            }
             const attrName = options.attributeNameFn ? helper.str(options.attributeNameFn(key, attr, currentElementName, currentElement)) : key;
             const attrValue = options.attributeValueFn ? helper.str(options.attributeValueFn(attr, key, currentElementName, currentElement)) : attr;
             result.push(
@@ -145,7 +166,7 @@ function writeDeclaration(declaration: unknown, options: ResolvedOptions, depth:
         return '';
     }
     const attributes = helper.isObject(declaration) ? declaration[options.attributesKey] : undefined;
-    return `<?xml${writeAttributes(attributes, options, depth)}?>`;
+    return `<?xml${writeAttributes(attributes, options, depth, false)}?>`;
 }
 
 function writeInstruction(instruction: unknown, options: ResolvedOptions, depth: number): string {
@@ -158,7 +179,7 @@ function writeInstruction(instruction: unknown, options: ResolvedOptions, depth:
     if (helper.isObject(body)) {
         currentElement = instruction;
         currentElementName = instructionName;
-        return `<?${instructionName}${writeAttributes(body[options.attributesKey], options, depth)}?>`;
+        return `<?${instructionName}${writeAttributes(body[options.attributesKey], options, depth, false)}?>`;
     }
     let instructionValue: unknown = helper.truthy(body) ? body : '';
     if (options.instructionFn) {
@@ -194,11 +215,14 @@ function writeDoctype(doctype: unknown, options: ResolvedOptions): string {
 function writeText(input: unknown, options: ResolvedOptions): string {
     if (options.ignoreText) return '';
     // Desanitize first to avoid double sanitization
-    const text = helper.str(input)
-        .replaceAll('&amp;', '&')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
+    let text = helper.str(input);
+    if (TEXT_SPECIAL.test(text)) {
+        text = textWhitespace(text
+            .replaceAll('&amp;', '&')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;'));
+    }
     return options.textFn ? helper.str(options.textFn(text, currentElementName, currentElement)) : text;
 }
 
@@ -382,7 +406,130 @@ function writeElementsCompact(element: unknown, options: ResolvedOptions, depth:
     return xml.join('');
 }
 
+
+function fastAttributes(attributes: unknown, references = true): string {
+    if (!helper.isObject(attributes)) return '';
+
+    let xml = '';
+    for (const key of Object.keys(attributes)) {
+        const value = attributes[key];
+        if (value === null || value === undefined) continue;
+
+        let attr = helper.str(value);
+        if (ATTRIBUTE_SPECIAL.test(attr)) {
+            attr = attr
+                .replaceAll('&amp;', '&')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+            if (references) attr = attributeWhitespace(attr);
+        }
+
+        xml += ` ${key}="${attr}"`;
+    }
+
+    return xml;
+}
+
+function fastText(input: unknown): string {
+    const text = helper.str(input);
+    if (!TEXT_SPECIAL.test(text)) return text;
+
+    return textWhitespace(text
+        .replaceAll('&amp;', '&')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;'));
+}
+
+function fastInstruction(instruction: unknown): string {
+    const key = helper.isObject(instruction) ? Object.keys(instruction)[0] : undefined;
+    const body = helper.isObject(instruction) && key !== undefined ? instruction[key] : undefined;
+    const name = helper.str(key);
+
+    if (helper.isObject(body)) return `<?${name}${fastAttributes(body._attributes, false)}?>`;
+
+    return `<?${name}${helper.truthy(body) ? ` ${helper.str(body)}` : ''}?>`;
+}
+
+function fastHasContent(element: Record<string, unknown>): boolean {
+    for (const key in element) {
+        if (Object.hasOwn(element, key) && key !== '_parent' && key !== '_attributes') return true;
+    }
+
+    return false;
+}
+
+function fastElement(element: unknown, name: string): string {
+    if (element === undefined || element === null || element === '') return `<${name}/>`;
+
+    if (!name) return fastElements(element);
+
+    if (!helper.isObject(element)) return `<${name}>${fastText(element)}</${name}>`;
+
+    const attributes = element._attributes;
+    const open = helper.truthy(attributes) ? `<${name}${fastAttributes(attributes)}` : `<${name}`;
+
+    if (!fastHasContent(element) && !preservesSpace(attributes)) return `${open}/>`;
+
+    return `${open}>${fastElements(element)}</${name}>`;
+}
+
+function fastNode(node: unknown, key: string): string {
+    switch (key) {
+        case '_declaration':
+            return `<?xml${fastAttributes(helper.isObject(node) ? node._attributes : undefined, false)}?>`;
+        case '_instruction':
+            return fastInstruction(node);
+        case '_text':
+            return fastText(node);
+        case '_cdata':
+            return `<![CDATA[${helper.str(node).replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
+        case '_doctype':
+            return `<!DOCTYPE ${helper.str(node)}>`;
+        case '_comment':
+            return `<!--${helper.str(node)}-->`;
+        default:
+            return fastElement(node, key);
+    }
+}
+
+/**
+ * Compact serializer used when no option other than `compact: true` is set
+ */
+function fastElements(element: unknown): string {
+    if (!helper.isObject(element)) return '';
+
+    let xml = '';
+    for (const key of Object.keys(element)) {
+        if (key === '_attributes' || key === '_parent') continue;
+
+        const value = element[key];
+        if (Array.isArray(value)) {
+            for (const node of value) xml += fastNode(node, key);
+        } else {
+            xml += fastNode(value, key);
+        }
+    }
+
+    return xml;
+}
+
+function isCompactOnly(userOptions: JS2XMLOptions | undefined): boolean {
+    if (userOptions?.compact !== true) return false;
+
+    let count = 0;
+    for (const key in userOptions) {
+        if (Object.hasOwn(userOptions, key)) count++;
+    }
+
+    return count === 1;
+}
+
 export default function js2xml(js: Element | ElementCompact, userOptions?: JS2XMLOptions): string {
+    if (isCompactOnly(userOptions)) return fastElements(js);
+
     const previous = { currentElement, currentElementName };
     const options = validateOptions(userOptions);
     const root: unknown = js;
